@@ -12,17 +12,34 @@
 | Runtime     | Node.js                                  |
 | Framework   | Express.js                               |
 | View Engine | EJS (Embedded JavaScript Templates)      |
-| Database    | MySQL (via XAMPP / phpMyAdmin)           |
+| Data        | Sample data in memory, from database.sql |
 | Auth        | express-session + bcrypt (password hash) |
 | Uploads     | Multer (image file handling)             |
 | Styling     | Custom CSS (no framework)                |
 
 ---
 
+## ▶️ Run the demo
+
+This version is a demo. It connects to no database server, needs no passwords or settings, and forgets every change when it restarts.
+
+1. Install Node.js 22.13 or newer
+2. `npm install`
+3. `npm start`, then open http://localhost:3000
+
+| Sample account | Email | Password |
+|---|---|---|
+| Guest | jane@email.com | password |
+| Admin | admin@dreamstayhotel.com | password |
+
+To check it, run `node test-website.js` while the server is running.
+
+---
+
 ## ✅ CA2 Requirements Met
 
 ### Project Objectives
-- **Full-stack web app** using Node.js + Express + MySQL
+- **Full-stack web app** using Node.js + Express + SQL
 - **EJS templating** with reusable partials (header, footer)
 - **CRUD operations** on three resource types: Rooms, Bookings, and Testimonials
 - **Role-based access**: Guest and Admin roles

@@ -4,14 +4,15 @@
 // =============================================================
 // This file is the heart of the Express application.
 // It sets up middleware, defines all routes, handles user
-// authentication, connects to MySQL, and renders EJS views.
+// authentication, loads the demo data, and renders EJS views.
 // =============================================================
 
 // ── Core Node.js & Express dependencies ──────────────────────
 const express    = require("express");          // Web framework for Node.js
 const session    = require("express-session");  // Manages user login sessions
 const bcrypt     = require("bcrypt");           // Hashes & verifies passwords
-const mysql      = require("mysql2");           // MySQL database connector
+const crypto     = require("crypto");           // Makes the random session secret
+const { DatabaseSync } = require("node:sqlite"); // Built into Node, holds the demo data in memory
 const multer     = require("multer");           // Handles image/file uploads
 const path       = require("path");             // Resolves file-system paths
 const fs         = require("fs");               // File-system access (for image deletion)
@@ -38,57 +39,30 @@ app.use(express.json());
 // Sessions store login state between requests without re-authenticating
 app.use(
   session({
-    secret: process.env.SESSION_SECRET || "dreamstay-secret-key-c237",  // Secret used to sign the session cookie — change in production!
+    secret: crypto.randomBytes(32).toString("hex"), // New on every start; the demo data resets then too
     resave: false,                        // Don't save session if nothing changed
     saveUninitialized: false,             // Don't create sessions for unauthenticated users
     cookie: { maxAge: 1000 * 60 * 60 },  // Session expires after 1 hour of inactivity
   })
 );
 
-// ── MySQL Database Connection Pool ───────────────────────────
-// A pool reuses connections instead of opening a new one per query (better performance)
-//
-// ⚠️  WINDOWS / XAMPP FIX:
-//   Use "127.0.0.1" instead of "localhost".
-//   On Windows, "localhost" resolves to IPv6 (::1) first, but XAMPP's
-//   MySQL only listens on IPv4 (127.0.0.1), causing ECONNREFUSED.
-//   The `family: 4` option forces IPv4 as a second safeguard.
-const db = mysql.createPool({
-  host:              process.env.DB_HOST || "c237-marlina-mysql.mysql.database.azure.com",
-  port:              3306,
-  user:              process.env.DB_USER || "c237_014",
-  password:          process.env.DB_PASS || "c237014@2026!", // Set DB_PASS in Azure App Service env vars
-  database:          process.env.DB_NAME || "c237_014_team4_ca2",
-  waitForConnections: true,
-  connectionLimit:   10,
-  connectTimeout:    10000,
-  ssl:               { rejectUnauthorized: false } // ← Required for Azure MySQL Database connections
-});
+// ── Demo Data ─────────────────────────────────────────────────
+// This demo connects to no database server. The sample data in database.sql
+// is loaded into memory, so every change is forgotten when the server restarts.
+const demo = new DatabaseSync(":memory:");
+demo.exec(
+  fs.readFileSync(path.join(__dirname, "database.sql"), "utf8")
+    // database.sql is written for MySQL; these are the parts SQLite spells differently
+    .replace(/^(CREATE DATABASE|USE) .*$/gm, "")
+    .replace(/INT AUTO_INCREMENT PRIMARY KEY/g, "INTEGER PRIMARY KEY AUTOINCREMENT")
+    .replace(/ENUM\([^)]*\)/g, "TEXT")
+    .replace(/UNIQUE KEY \w+/g, "UNIQUE")
+);
 
-// ── Test the DB connection on startup ────────────────────────
-// This gives a clear error message if MySQL isn't running instead
-// of a cryptic crash on the first real request.
-db.getConnection((err, connection) => {
-  if (err) {
-    console.error("\n❌  Could not connect to MySQL:");
-    if (err.code === "ECONNREFUSED") {
-      console.error("   MySQL is not running. Please start it in XAMPP Control Panel.");
-    } else if (err.code === "ER_ACCESS_DENIED_ERROR") {
-      console.error("   Wrong username or password in the db pool config (app.js line ~50).");
-    } else if (err.code === "ER_BAD_DB_ERROR") {
-      console.error("   Database 'DreamStay' does not exist. Run database.sql in phpMyAdmin.");
-    } else {
-      console.error("  ", err.message);
-    }
-    console.error("   The server will keep running but all DB queries will fail.\n");
-    return;
-  }
-  console.log("✅  MySQL connected successfully to Azure DB");
-  connection.release(); // return connection to pool immediately
-});
-
-// Convert the pool to use Promises so we can use async/await
-const dbPromise = db.promise();
+// Same shape as mysql2's promise API, so the routes below did not need to change
+const dbPromise = {
+  query: async (sql, params = []) => [demo.prepare(sql).all(...params.map((p) => p ?? null))],
+};
 
 // ── Multer — File Upload Configuration ───────────────────────
 // Multer processes multipart/form-data (file uploads from HTML forms)
